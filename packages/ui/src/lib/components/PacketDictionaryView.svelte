@@ -13,6 +13,7 @@
   let viewMode = $state<'parsed' | 'unmatched' | 'all'>('all');
   let sortDesc = $state(false);
   let searchTerm = $state('');
+  let displayLimit = $state(150);
 
   async function fetchData() {
     loading = true;
@@ -81,6 +82,8 @@
     return packets;
   });
 
+  const renderedPackets = $derived.by(() => displayPackets.slice(0, displayLimit));
+
   const parsedSet = $derived.by(() => new Set(parsedPackets));
 
   let copiedPacket = $state<string | null>(null);
@@ -119,7 +122,11 @@
       const badge = isParsed ? '[Matched]' : '[Unmatched]';
       const hexFormatted = toHexPairs(packet).join(' ');
       const entityInfo = entities.length > 0 ? ` → ${entities.join(', ')}` : '';
-      lines.push(`${badge} ${hexFormatted}${entityInfo}`);
+      const lastSeen =
+        !isParsed && data.unmatchedPacketTimestamps?.[packet.toLowerCase()]
+          ? ` (Last: ${data.unmatchedPacketTimestamps[packet.toLowerCase()]})`
+          : '';
+      lines.push(`${badge} ${hexFormatted}${entityInfo}${lastSeen}`);
     }
 
     const success = await copyToClipboard(lines.join('\n'));
@@ -215,7 +222,7 @@
       {#if displayPackets.length === 0}
         <p class="empty">{$t('analysis.packet_dictionary.empty')}</p>
       {:else}
-        {#each displayPackets as packet (packet)}
+        {#each renderedPackets as packet (packet)}
           {@const entities = data.parsedPacketEntities[packet.toLowerCase()] || []}
           {@const isParsed = parsedSet.has(packet)}
           <div class="packet-item">
@@ -273,9 +280,47 @@
                   → {entities.join(', ')}
                 </span>
               {/if}
+              {#if !isParsed && data.unmatchedPacketTimestamps?.[packet.toLowerCase()]}
+                <span class="last-seen-badge">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="clock-icon"
+                  >
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                  </svg>
+                  <span
+                    >{$t('analysis.packet_dictionary.last_seen', {
+                      values: { time: data.unmatchedPacketTimestamps[packet.toLowerCase()] },
+                    })}</span
+                  >
+                </span>
+              {/if}
             </div>
           </div>
         {/each}
+        {#if displayPackets.length > displayLimit}
+          <div class="load-more-container">
+            <span class="load-more-info">
+              {$t('common.showing', { default: 'Showing' })}
+              {renderedPackets.length} / {displayPackets.length}
+            </span>
+            <Button variant="secondary" onclick={() => (displayLimit += 100)}>
+              +100 {$t('common.more', { default: 'More' })}
+            </Button>
+            <Button variant="secondary" onclick={() => (displayLimit = displayPackets.length)}>
+              {$t('common.all', { default: 'All' })}
+            </Button>
+          </div>
+        {/if}
       {/if}
     </div>
   {/if}
@@ -516,5 +561,39 @@
     outline: none;
     border-color: rgba(59, 130, 246, 0.5);
     box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+  }
+
+  .load-more-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    padding: 1rem;
+    margin-top: 1rem;
+    background: rgba(15, 23, 42, 0.4);
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.1);
+  }
+
+  .load-more-info {
+    font-size: 0.85rem;
+    color: #94a3b8;
+  }
+
+  .last-seen-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+    color: #94a3b8;
+    background: rgba(148, 163, 184, 0.1);
+    padding: 0.15rem 0.5rem;
+    border-radius: 4px;
+    align-self: flex-start;
+  }
+
+  .clock-icon {
+    opacity: 0.7;
+    flex-shrink: 0;
   }
 </style>

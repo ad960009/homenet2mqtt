@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { LogRetentionService } from '../src/log-retention.service.js';
+import { getLocalTimestamp } from '../src/utils/helpers.js';
 
 const mocks = vi.hoisted(() => {
   return {
@@ -155,13 +156,44 @@ describe('LogRetentionService', () => {
       });
     });
 
-    it('should store unmatched packets', () => {
-      handlers['unmatched-packet']({ packet: 'EEEE', portId: 'port1' });
-      handlers['unmatched-packet']({ packet: 'FFFF', portId: 'port1' });
+    it('should store unmatched packets and their timestamps', () => {
+      handlers['unmatched-packet']({
+        packet: 'EEEE',
+        portId: 'port1',
+        timestamp: '2026-09-02T07:00:00.000Z',
+      });
+      handlers['unmatched-packet']({
+        packet: 'FFFF',
+        portId: 'port1',
+        timestamp: '2026-09-02T07:01:00.000Z',
+      });
 
       const unmatched = service.getUnmatchedPackets('port1');
       expect(unmatched).toContain('EEEE');
       expect(unmatched).toContain('FFFF');
+
+      const timestamps = service.getUnmatchedPacketTimestamps('port1');
+      expect(timestamps['eeee']).toBeDefined();
+      expect(timestamps['ffff']).toBeDefined();
+
+      // Timestamp update on newer packet
+      handlers['unmatched-packet']({
+        packet: 'EEEE',
+        portId: 'port1',
+        timestamp: '2026-09-02T07:05:00.000Z',
+      });
+      const updatedTimestamps = service.getUnmatchedPacketTimestamps('port1');
+      expect(updatedTimestamps['eeee']).toBe(getLocalTimestamp('2026-09-02T07:05:00.000Z'));
+    });
+
+    it('should remove packet from unmatched when it gets parsed', () => {
+      handlers['unmatched-packet']({ packet: 'EEEE', portId: 'port1' });
+      expect(service.getUnmatchedPackets('port1')).toContain('EEEE');
+
+      // Now the entity is matched and parsed
+      handlers['parsed-packet']({ packet: 'EEEE', entityId: 'light.test', portId: 'port1' });
+      expect(service.getUnmatchedPackets('port1')).not.toContain('EEEE');
+      expect(service.getUnmatchedPacketTimestamps('port1')['eeee']).toBeUndefined();
     });
 
     it('should return parsed packet entities correctly', () => {

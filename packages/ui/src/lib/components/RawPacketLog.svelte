@@ -221,6 +221,7 @@
   // 가상 스크롤용 역순 패킷 목록 (최신 패킷이 위에 표시)
   // 필터링 시 최근 FILTER_SEARCH_LIMIT개 패킷만 검색하여 성능 개선
   const filteredPackets = $derived.by(() => {
+    if (!showLog) return [];
     const source = activePackets;
     // 필터가 없으면 전체 역순 반환
     if (!normalizedFilter || !cachedRegex) {

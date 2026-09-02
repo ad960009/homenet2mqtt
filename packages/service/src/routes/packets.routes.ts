@@ -56,6 +56,7 @@ export function createPacketToolsRoutes(ctx: PacketToolsRoutesContext): Router {
     res.json({
       dictionary: ctx.logRetentionService.getPacketDictionary(portId),
       unmatchedPackets: ctx.logRetentionService.getUnmatchedPackets(portId),
+      unmatchedPacketTimestamps: ctx.logRetentionService.getUnmatchedPacketTimestamps(portId),
       parsedPacketEntities: ctx.logRetentionService.getParsedPacketEntities(portId),
       stats: ctx.logRetentionService.getStats(),
     });

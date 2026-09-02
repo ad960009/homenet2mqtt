@@ -84,6 +84,7 @@ export type LogRetentionStats = {
 export type PacketDictionaryFullResponse = {
   dictionary: Record<string, string>;
   unmatchedPackets: string[];
+  unmatchedPacketTimestamps?: Record<string, string>;
   parsedPacketEntities: Record<string, string[]>;
   stats: LogRetentionStats;
 };

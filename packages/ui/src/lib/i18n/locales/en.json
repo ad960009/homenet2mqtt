@@ -482,7 +482,9 @@
       "sort_asc": "Sort A-Z",
       "sort_desc": "Sort Z-A",
       "search_placeholder": "Search packet hex, entity ID, or command",
-      "match_hint": "The → labels may include both state-matched entities and command-send logs."
+      "match_hint": "The → labels may include both state-matched entities and command-send logs.",
+      "last_seen": "Last seen: {time}",
+      "last_seen_label": "Last seen"
     },
     "stats": {
       "title": "Packet Interval Analysis",
@@ -513,6 +515,9 @@
     "loading": "Loading...",
     "refresh": "Refresh",
     "copy": "Copy",
+    "showing": "Showing:",
+    "more": "More",
+    "all": "All",
     "status": {
       "idle": "Idle",
       "starting": "Starting",

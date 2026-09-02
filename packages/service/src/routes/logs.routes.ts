@@ -235,8 +235,10 @@ export function createLogsRoutes(ctx: LogsRoutesContext): Router {
   // --- Interface Log API ---
   router.get('/api/logs/interface', (req, res) => {
     const portId = typeof req.query.portId === 'string' ? req.query.portId : undefined;
+    const limitQuery = typeof req.query.limit === 'string' ? parseInt(req.query.limit, 10) : 500;
+    const limit = Number.isFinite(limitQuery) && limitQuery > 0 ? limitQuery : 500;
     try {
-      const logs = ctx.logRetentionService.getInterfaceLogs(portId);
+      const logs = ctx.logRetentionService.getInterfaceLogs(portId, limit);
       res.json({ logs });
     } catch (error) {
       logger.error({ err: error }, '[service] Failed to get interface logs');

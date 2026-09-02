@@ -6,6 +6,7 @@ import { resolveSecurePath, getLocalTimestamp } from './utils/helpers.js';
 
 const DEFAULT_TTL_HOURS = 1;
 const MAX_CLEANUP_INTERVAL = 60 * 60 * 1000; // Cleanup at least every hour
+const MAX_INTERFACE_LOGS = 1000;
 
 export interface LogRetentionSettings {
   enabled: boolean;
@@ -197,9 +198,14 @@ export class LogRetentionService {
     return this.commandPacketLogs;
   }
 
-  public getInterfaceLogs(portId?: string): InterfaceLogEntry[] {
-    if (!portId) return this.interfaceLogs;
-    return this.interfaceLogs.filter((log) => log.portId === portId);
+  public getInterfaceLogs(portId?: string, limit?: number): InterfaceLogEntry[] {
+    const logs = !portId
+      ? this.interfaceLogs
+      : this.interfaceLogs.filter((log) => log.portId === portId);
+    if (limit && limit > 0 && logs.length > limit) {
+      return logs.slice(-limit);
+    }
+    return logs;
   }
 
   public getPacketDictionary(portId?: string): Record<string, string> {
@@ -248,6 +254,16 @@ export class LogRetentionService {
     }
     const portPackets = this.validButUnparsedPackets.get(portId);
     return portPackets ? Array.from(portPackets) : [];
+  }
+
+  public getUnmatchedPacketTimestamps(portId?: string): Record<string, string> {
+    const result: Record<string, string> = {};
+    const details = this.getUnmatchedPacketDetails(portId);
+    for (const d of details) {
+      result[d.packet] = d.lastSeen;
+      result[d.packet.toLowerCase()] = d.lastSeen;
+    }
+    return result;
   }
 
   public getUnmatchedPacketDetails(portId?: string): UnmatchedPacketDetail[] {
@@ -374,10 +390,15 @@ export class LogRetentionService {
     const memoryUsage = this.calculateMemoryUsage();
     const oldestTimestamp = this.getOldestLogTimestamp();
 
+    let totalUnparsed = 0;
+    for (const packets of this.validButUnparsedPackets.values()) {
+      totalUnparsed += packets.size;
+    }
+
     return {
       enabled: this.enabled,
       packetLogCount: this.parsedPacketLogs.length + this.commandPacketLogs.length,
-      unparsedValidPacketCount: this.validButUnparsedPackets.size,
+      unparsedValidPacketCount: totalUnparsed,
       activityLogCount: this.activityLogs.length,
       interfaceLogCount: this.interfaceLogs.length,
       memoryUsageBytes: memoryUsage,
@@ -388,8 +409,13 @@ export class LogRetentionService {
   private calculateMemoryUsage(): number {
     // Rough estimation of memory usage
     // Each log entry is estimated based on typical object sizes
+    let totalUnparsed = 0;
+    for (const packets of this.validButUnparsedPackets.values()) {
+      totalUnparsed += packets.size;
+    }
+
     const packetLogSize = (this.parsedPacketLogs.length + this.commandPacketLogs.length) * 200; // ~200 bytes per entry
-    const unparsedPacketSize = this.validButUnparsedPackets.size * 50; // ~50 bytes per unique packet
+    const unparsedPacketSize = totalUnparsed * 80; // ~80 bytes per unique packet + timestamp
     const activityLogSize = this.activityLogs.length * 250; // ~250 bytes per entry
     const interfaceLogSize = this.interfaceLogs.length * 200; // ~200 bytes per entry
 
@@ -500,6 +526,45 @@ export class LogRetentionService {
     };
     if (!pkt.packet) return;
 
+    // Automatically remove from unmatched pool when matched
+    const normalized = pkt.packet.toLowerCase();
+    const portKey = pkt.portId || 'unknown';
+    const removeMatching = (pKey: string) => {
+      const portSet = this.validButUnparsedPackets.get(pKey);
+      if (portSet) {
+        for (const item of Array.from(portSet)) {
+          if (item.toLowerCase() === normalized) {
+            portSet.delete(item);
+          }
+        }
+        if (portSet.size === 0 && pKey === 'unknown') {
+          this.validButUnparsedPackets.delete(pKey);
+        }
+      }
+      const portDetails = this.unmatchedPacketDetails.get(pKey);
+      if (portDetails) {
+        for (const item of Array.from(portDetails.keys())) {
+          if (item.toLowerCase() === normalized) {
+            portDetails.delete(item);
+          }
+        }
+        if (portDetails.size === 0 && pKey === 'unknown') {
+          this.unmatchedPacketDetails.delete(pKey);
+        }
+      }
+    };
+
+    if (pkt.portId) {
+      removeMatching(portKey);
+    } else {
+      for (const p of Array.from(this.validButUnparsedPackets.keys())) {
+        removeMatching(p);
+      }
+      for (const p of Array.from(this.unmatchedPacketDetails.keys())) {
+        removeMatching(p);
+      }
+    }
+
     const packetId = this.getOrCreatePacketId(pkt.packet);
 
     this.parsedPacketLogs.push({
@@ -553,6 +618,10 @@ export class LogRetentionService {
       ...log,
       timestamp: log.timestamp ? getLocalTimestamp(log.timestamp) : getLocalTimestamp(),
     });
+
+    if (this.interfaceLogs.length > MAX_INTERFACE_LOGS) {
+      this.interfaceLogs.shift();
+    }
   };
 
   private handleUnmatchedPacket = (data: unknown) => {
@@ -565,7 +634,6 @@ export class LogRetentionService {
     };
     if (!pkt.packet) return;
 
-    // Add the raw packet hex to the port-specific set (unique values only)
     const portKey = pkt.portId || 'unknown';
     let portSet = this.validButUnparsedPackets.get(portKey);
     if (!portSet) {
@@ -663,6 +731,13 @@ export class LogRetentionService {
     for (const [portId, packets] of this.validButUnparsedPackets.entries()) {
       unmatchedByPort[portId] = Array.from(packets);
     }
+    const unmatchedTimestampsByPort: Record<string, Record<string, string>> = {};
+    for (const [portId, portDetails] of this.unmatchedPacketDetails.entries()) {
+      unmatchedTimestampsByPort[portId] = {};
+      for (const [pkt, detail] of portDetails.entries()) {
+        unmatchedTimestampsByPort[portId][pkt] = detail.lastSeen;
+      }
+    }
 
     const data = {
       exportedAt: getLocalTimestamp(),
@@ -672,6 +747,7 @@ export class LogRetentionService {
       commandPacketLogs: this.commandPacketLogs,
       validButUnparsedPackets: unmatchedByPort,
       unmatchedPacketDetails: this.getUnmatchedPacketDetails(),
+      unmatchedPacketTimestamps: unmatchedTimestampsByPort,
       activityLogs: this.activityLogs,
       interfaceLogs: this.interfaceLogs,
     };

@@ -44,3 +44,4 @@ deploy/.configs/
 packages/simulator/src/packets_from_userdata.ts
 .turbo/
 deploy/docker/h2m-config/
+d-pnpm

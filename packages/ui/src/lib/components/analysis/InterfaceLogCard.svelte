@@ -24,14 +24,15 @@
   let autoRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
   let isFetching = false;
+  let displayLimit = $state(100);
 
   async function fetchLogs() {
     if (isFetching) return;
     isFetching = true;
     try {
-      const url = portId
-        ? `./api/logs/interface?portId=${encodeURIComponent(portId)}`
-        : './api/logs/interface';
+      const queryParams = new URLSearchParams({ limit: '300' });
+      if (portId) queryParams.set('portId', portId);
+      const url = `./api/logs/interface?${queryParams.toString()}`;
       const response = await fetch(url);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
@@ -97,6 +98,8 @@
 
     return result;
   });
+
+  const displayedLogs = $derived.by(() => filteredLogs.slice(0, displayLimit));
 
   // Individual copying state
   let copiedItem = $state<string | null>(null);
@@ -320,7 +323,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each filteredLogs as log, i (log.timestamp + i)}
+            {#each displayedLogs as log, i (log.timestamp + i)}
               <tr>
                 <td class="col-time font-mono">{formatLogTime(log.timestamp)}</td>
                 <td class="col-dir">
@@ -432,6 +435,20 @@
             {/each}
           </tbody>
         </table>
+        {#if filteredLogs.length > displayLimit}
+          <div class="load-more-container">
+            <span class="load-more-info">
+              {$t('common.showing', { default: 'Showing' })}
+              {displayedLogs.length} / {filteredLogs.length}
+            </span>
+            <Button variant="secondary" onclick={() => (displayLimit += 100)}>
+              +100 {$t('common.more', { default: 'More' })}
+            </Button>
+            <Button variant="secondary" onclick={() => (displayLimit = filteredLogs.length)}>
+              {$t('common.all', { default: 'All' })}
+            </Button>
+          </div>
+        {/if}
       {/if}
     </div>
   {/if}
@@ -754,5 +771,20 @@
 
   .error {
     color: #ef4444;
+  }
+
+  .load-more-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    padding: 1rem;
+    background: rgba(15, 23, 42, 0.4);
+    border-top: 1px solid rgba(148, 163, 184, 0.1);
+  }
+
+  .load-more-info {
+    font-size: 0.85rem;
+    color: #94a3b8;
   }
 </style>
