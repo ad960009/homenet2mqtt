@@ -19,6 +19,19 @@ export const formatTime = (
   return date.toLocaleTimeString(locale, withTimeZone(options ?? {}));
 };
 
+export const formatLocalDateTime = (timestamp: string | number | Date): string => {
+  const date = timestamp instanceof Date ? timestamp : new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return String(timestamp);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const y = date.getFullYear();
+  const m = pad(date.getMonth() + 1);
+  const d = pad(date.getDate());
+  const h = pad(date.getHours());
+  const min = pad(date.getMinutes());
+  const s = pad(date.getSeconds());
+  return `${y}-${m}-${d} ${h}:${min}:${s}`;
+};
+
 export const formatRelativeTime = (timestamp: number, locale: string = 'ko') => {
   const now = Date.now();
   const diff = now - timestamp;

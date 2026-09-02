@@ -4,6 +4,7 @@
   import { fade } from 'svelte/transition';
   import Button from './Button.svelte';
   import { copyToClipboard } from '../utils/clipboard';
+  import { formatLocalDateTime } from '../utils/time';
 
   let { portId = null }: { portId?: string | null } = $props();
 
@@ -122,10 +123,8 @@
       const badge = isParsed ? '[Matched]' : '[Unmatched]';
       const hexFormatted = toHexPairs(packet).join(' ');
       const entityInfo = entities.length > 0 ? ` → ${entities.join(', ')}` : '';
-      const lastSeen =
-        !isParsed && data.unmatchedPacketTimestamps?.[packet.toLowerCase()]
-          ? ` (Last: ${data.unmatchedPacketTimestamps[packet.toLowerCase()]})`
-          : '';
+      const rawTs = data.unmatchedPacketTimestamps?.[packet.toLowerCase()];
+      const lastSeen = !isParsed && rawTs ? ` (Last: ${formatLocalDateTime(rawTs)})` : '';
       lines.push(`${badge} ${hexFormatted}${entityInfo}${lastSeen}`);
     }
 
@@ -299,7 +298,11 @@
                   </svg>
                   <span
                     >{$t('analysis.packet_dictionary.last_seen', {
-                      values: { time: data.unmatchedPacketTimestamps[packet.toLowerCase()] },
+                      values: {
+                        time: formatLocalDateTime(
+                          data.unmatchedPacketTimestamps[packet.toLowerCase()],
+                        ),
+                      },
                     })}</span
                   >
                 </span>
