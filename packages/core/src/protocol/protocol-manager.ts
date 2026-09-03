@@ -18,6 +18,7 @@ export class ProtocolManager extends EventEmitter {
   private parser: PacketParser;
   private devices: Device[] = [];
   private deviceMap: Map<string, Device> = new Map();
+  private knownCommandPackets: Map<string, { deviceId: string; commandName: string }> = new Map();
   private config: ProtocolConfig;
   private txQueue: number[][] = [];
   private txQueueLowPriority: number[][] = [];
@@ -150,10 +151,43 @@ export class ProtocolManager extends EventEmitter {
     if (!this.deviceMap.has(device.getId())) {
       this.deviceMap.set(device.getId(), device);
     }
+    this.indexKnownCommandPackets(device);
     logger.debug(
       { deviceId: device.getId(), deviceName: device.getName() },
       '[ProtocolManager] Device registered',
     );
+  }
+
+  private indexKnownCommandPackets(device: Device): void {
+    const config = device.config as Record<string, any>;
+    for (const key of Object.keys(config)) {
+      if (key.startsWith('command_')) {
+        try {
+          const result = device.constructCommand(key);
+          const packetBytes = Array.isArray(result)
+            ? result
+            : result && typeof result === 'object' && Array.isArray((result as any).packet)
+              ? (result as any).packet
+              : null;
+
+          if (packetBytes && packetBytes.length > 0) {
+            const hex = Buffer.from(packetBytes).toString('hex').toLowerCase();
+            if (!this.knownCommandPackets.has(hex)) {
+              this.knownCommandPackets.set(hex, {
+                deviceId: device.getId(),
+                commandName: key,
+              });
+              logger.debug(
+                { deviceId: device.getId(), command: key, hex },
+                '[ProtocolManager] Registered known command packet',
+              );
+            }
+          }
+        } catch {
+          // Ignore commands that fail construction without dynamic arguments
+        }
+      }
+    }
   }
 
   public getDevice(id: string): Device | undefined {
@@ -283,6 +317,24 @@ export class ProtocolManager extends EventEmitter {
           packet,
           state: stateUpdates,
         });
+      }
+    }
+
+    if (!matchedAny) {
+      const packetHexStr = packet.toString('hex').toLowerCase();
+      const knownCmd = this.knownCommandPackets.get(packetHexStr);
+      if (knownCmd) {
+        matchedAny = true;
+        this.emit('command-packet', {
+          deviceId: knownCmd.deviceId,
+          command: knownCmd.commandName,
+          packet,
+        });
+        if (isTrace) {
+          logger.trace(
+            `[ProtocolManager] ${knownCmd.deviceId}: Matched known command packet (${knownCmd.commandName}): ${packetHex}`,
+          );
+        }
       }
     }
 

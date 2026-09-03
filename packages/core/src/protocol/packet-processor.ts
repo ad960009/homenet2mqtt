@@ -130,6 +130,10 @@ export class PacketProcessor extends EventEmitter {
       this.emit('entity-error', { ...data, portId: this.portId });
     });
 
+    this.protocolManager.on('command-packet', (data) => {
+      this.emit('command-packet', { ...data, portId: this.portId });
+    });
+
     this.protocolManager.on('unmatched-packet', (data) => {
       this.emit('unmatched-packet', data);
     });

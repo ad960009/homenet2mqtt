@@ -848,6 +848,21 @@ export class HomeNetBridge extends EventEmitter {
         eventBus.emit('entity:error', data);
       });
 
+      packetProcessor.on('command-packet', (data) => {
+        const hexPacket = Buffer.isBuffer(data.packet)
+          ? data.packet.toString('hex')
+          : typeof data.packet === 'string'
+            ? data.packet
+            : Buffer.from(data.packet || []).toString('hex');
+        eventBus.emit('command-packet', {
+          portId: normalizedPortId,
+          entityId: data.deviceId,
+          command: data.command,
+          packet: hexPacket,
+          timestamp: new Date().toISOString(),
+        });
+      });
+
       packetProcessor.on('unmatched-packet', (data) => {
         const hexPacket = data.packet.toString('hex');
         eventBus.emit('unmatched-packet', {
