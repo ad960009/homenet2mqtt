@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { ProtocolManager } from '../../src/protocol/protocol-manager';
 import { LightDevice } from '../../src/protocol/devices/light.device';
+import { ClimateDevice } from '../../src/protocol/devices/climate.device';
 import { LightEntity } from '../../src/domain/entities/light.entity';
 import { ProtocolConfig } from '../../src/protocol/types';
 import { Buffer } from 'buffer';
@@ -45,6 +46,46 @@ describe('ProtocolManager known command matching', () => {
         deviceId: 'light_1',
         command: 'command_update',
         packet: queryPacket,
+      }),
+    );
+    expect(onUnmatchedPacket).not.toHaveBeenCalled();
+  });
+
+  it('should match known climate command_update packet with ack schema', () => {
+    const pm = new ProtocolManager(protocolConfig);
+    const climateDevice = new ClimateDevice(
+      {
+        id: 'heater_1',
+        name: '거실 난방',
+        type: 'climate',
+        state: { data: [0x82, 0x00, 0x01], mask: [0xff, 0x00, 0xff] },
+        command_update: {
+          data: [0x02, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00],
+          ack: {
+            data: [0x82, 0x00, 0x01],
+            mask: [0xff, 0x00, 0xff],
+          },
+        },
+      } as any,
+      protocolConfig,
+    );
+    pm.registerDevice(climateDevice);
+
+    const onCommandPacket = vi.fn();
+    const onUnmatchedPacket = vi.fn();
+    pm.on('command-packet', onCommandPacket);
+    pm.on('unmatched-packet', onUnmatchedPacket);
+
+    // Frame for boiler query: 0x02 + 0x01 + 0x00... sum = 0x03
+    const boilerQuery = Buffer.from([0x02, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03]);
+    pm.handleIncomingChunk(boilerQuery);
+
+    expect(onCommandPacket).toHaveBeenCalledTimes(1);
+    expect(onCommandPacket).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deviceId: 'heater_1',
+        command: 'command_update',
+        packet: boilerQuery,
       }),
     );
     expect(onUnmatchedPacket).not.toHaveBeenCalled();
