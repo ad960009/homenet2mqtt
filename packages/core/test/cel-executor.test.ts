@@ -220,5 +220,18 @@ describe('CelExecutor', () => {
       expect(buf).toEqual(Buffer.from([0x01, 0x02, 14]));
       expect(buf[2]).toBe(14);
     });
+
+    it('should evaluate ternary expressions returning lists with literals and dyn x without type error', () => {
+      const script =
+        'x == 0 ? [[0x78, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00]] : [[0x78, 0x01, 0x02, x, 0x00, 0x00, 0x00], [0xF8, 0x04, 0x01, x]]';
+      const res0 = executor.execute(script, { x: 0 });
+      expect(res0).toEqual([[0x78, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00]]);
+
+      const res1 = executor.execute(script, { x: 1 });
+      expect(res1).toEqual([
+        [0x78, 0x01, 0x02, 1, 0x00, 0x00, 0x00],
+        [0xf8, 0x04, 0x01, 1],
+      ]);
+    });
   });
 });

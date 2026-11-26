@@ -1,7 +1,38 @@
 import { Environment, ParseResult } from '@marcbachmann/cel-js';
 import { Buffer } from 'buffer';
+import { createRequire } from 'module';
+import path from 'path';
 import { logger } from '../utils/logger.js';
 import { crc8RangeCustom, crc16RangeCustom } from './utils/checksum.js';
+
+// Patch @marcbachmann/cel-js TypeChecker to allow ternary expressions where branches
+// have compatible list/dyn types (e.g., list<int> vs list<dyn> resulting from registering x as dyn).
+try {
+  const req = createRequire(import.meta.url);
+  const celPath = req.resolve('@marcbachmann/cel-js');
+  const tcPath = path.join(path.dirname(celPath), 'type-checker.js');
+  const { TypeChecker } = req(tcPath);
+  if (TypeChecker && TypeChecker.prototype && !(TypeChecker.prototype as any)._ternaryDynPatched) {
+    const origCheckTernary = TypeChecker.prototype.checkTernary;
+    TypeChecker.prototype.checkTernary = function (ast: any, ctx: any) {
+      const condType = this.check(ast[1], ctx);
+      if (!condType.isDynOrBool()) {
+        throw new this.Error(`Ternary condition must be bool, got '${condType}'`, ast);
+      }
+      const trueType = this.check(ast[2], ctx);
+      const falseType = this.check(ast[3], ctx);
+      if (trueType === falseType) return trueType;
+      if (trueType.name === 'dyn') return trueType;
+      if (falseType.name === 'dyn') return falseType;
+      if (trueType.matches(falseType)) return falseType;
+      if (falseType.matches(trueType)) return trueType;
+      return origCheckTernary.call(this, ast, ctx);
+    };
+    (TypeChecker.prototype as any)._ternaryDynPatched = true;
+  }
+} catch {
+  // If patching is unavailable, continue with default behavior
+}
 
 /**
  * Interface for a prepared script that can be executed directly without Map lookups.
